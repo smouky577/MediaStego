@@ -754,8 +754,9 @@ class MediaWindow:
         canvas.create_rectangle(width / 2 - 1.6, 0, width / 2 + 1.6, height, fill="#C8102E", width=0)
         canvas.create_rectangle(0, height / 2 - 1.2, width, height / 2 + 1.2, fill="#C8102E", width=0)
         canvas.scale("all", 0, 0, SCALE, SCALE)
-        for item in canvas.find_type("line"):
-            canvas.itemconfigure(item, width=float(canvas.itemcget(item, "width")) * SCALE)
+        for item in canvas.find_all():
+            if canvas.type(item) == "line":
+                canvas.itemconfigure(item, width=float(canvas.itemcget(item, "width")) * SCALE)
 
     def apply_language(self) -> None:
         self.draw_flag()
