@@ -6,7 +6,10 @@
 
 ## Свали приложението
 
-Готовият APK е в [Releases](https://github.com/smouky577/MediaStego/releases). Свали `MediaStego.apk` и го отвори на телефона. Android ще поиска разрешение за инсталиране извън магазина.
+Готовите файлове са в [Releases](https://github.com/smouky577/MediaStego/releases). Двата файла в един release са с еднаква версия.
+
+- **Телефон:** свали `MediaStego-<версия>.apk` и го отвори на телефона. Android ще поиска разрешение за инсталиране извън магазина.
+- **Windows:** свали `MediaStego-<версия>.exe` и го пусни с двоен клик. Не иска инсталиран Python. Windows може да покаже предупреждение, защото файлът не е подписан. Тогава натисни „Още информация“ и „Изпълни въпреки това“.
 
 ## Важно
 
@@ -21,7 +24,7 @@ Viber, WhatsApp и Telegram **компресират** гласовите съо
 
 ## MediaStego на лаптопа
 
-Кликни два пъти върху `MediaStego.bat`. Той отваря тъмния прозорец с два екрана, като приложението на телефона.
+Пусни `MediaStego-<версия>.exe` от Releases. Ако имаш изтеглен кода и Python, можеш да пуснеш и `MediaStego.bat`. И двата начина отварят един и същ тъмен прозорец с два екрана, като приложението на телефона.
 
 **Скрий** избира WAV или PNG, после една от трите кутии **Текст**, **Файл** или **Глас**, и парола. Резултатът се записва като нов файл. Оригиналът не се презаписва. Гласът е кратък WAV от микрофона.
 
@@ -51,6 +54,13 @@ python -m venv .venv
 .\.venv\Scripts\python -X utf8 python\hide.py extract secret.wav "моя парола"
 .\.venv\Scripts\python -X utf8 python\hide_png.py extract secret.png "моя парола"
 .\.venv\Scripts\python -X utf8 python\hide_png.py extract secret.png "моя парола" -o out.bin
+```
+
+Ако искаш сам да направиш exe-то, трябва ти PyInstaller във `.venv`. Готовият файл отива в `dist\`, а версията се взима от Android приложението:
+
+```powershell
+.\.venv\Scripts\python -m pip install pyinstaller
+.\.venv\Scripts\python python\build_exe.py
 ```
 
 `-X utf8` трябва, за да минат български букви през конзолата на Windows. За файл с `-f` кодировката на конзолата няма значение.
@@ -111,7 +121,10 @@ The file has no marker. Without the password the payload is indistinguishable fr
 
 ### Download
 
-The ready APK is on [Releases](https://github.com/smouky577/MediaStego/releases). Download `MediaStego.apk` and open it on the phone. Android will ask for permission to install apps from outside the store.
+The ready files are on [Releases](https://github.com/smouky577/MediaStego/releases). Both files in one release have the same version.
+
+- **Phone:** download `MediaStego-<version>.apk` and open it on the phone. Android will ask for permission to install apps from outside the store.
+- **Windows:** download `MediaStego-<version>.exe` and double-click it. No Python needed. Windows may show a warning because the file is not signed. Click More info, then Run anyway.
 
 ### Important
 
@@ -126,7 +139,7 @@ The carrier is a **16-bit PCM WAV** (mono or stereo) or an **8-bit-per-channel P
 
 ### MediaStego on the laptop
 
-Double-click `MediaStego.bat`. It opens the dark window with the same two screens as the phone app.
+Run `MediaStego-<version>.exe` from Releases. If you have the code and Python, you can also run `MediaStego.bat`. Both open the same dark window with the same two screens as the phone app.
 
 **Hide** picks a WAV or PNG, then one of the three boxes **Text**, **File**, or **Voice**, and a password. The result is saved as a new file. The original is not overwritten. Voice is a short WAV from the microphone.
 
@@ -156,6 +169,13 @@ Extract. If the bytes are valid UTF-8, the text is printed. Otherwise it is writ
 .\.venv\Scripts\python -X utf8 python\hide.py extract secret.wav "my password"
 .\.venv\Scripts\python -X utf8 python\hide_png.py extract secret.png "my password"
 .\.venv\Scripts\python -X utf8 python\hide_png.py extract secret.png "my password" -o out.bin
+```
+
+To build the exe yourself, you need PyInstaller in `.venv`. The file goes to `dist\`, and the version comes from the Android app:
+
+```powershell
+.\.venv\Scripts\python -m pip install pyinstaller
+.\.venv\Scripts\python python\build_exe.py
 ```
 
 `-X utf8` is needed so Bulgarian letters pass through the Windows console. It does not matter for a file passed with `-f`.
