@@ -6,7 +6,7 @@
 
 ## Свали приложението
 
-Готовите файлове са в [Releases](https://github.com/smouky577/MediaStego/releases). Двата файла в един release са с еднаква версия.
+Готовите файлове са в [Releases](https://github.com/smouky577/mediastego/releases). Двата файла в един release са с еднаква версия.
 
 - **Телефон:** свали `MediaStego-<версия>.apk` и го отвори на телефона. Android ще поиска разрешение за инсталиране извън магазина.
 - **Windows:** свали `MediaStego-<версия>.exe` и го пусни с двоен клик. Не иска инсталиран Python. Windows може да покаже предупреждение, защото файлът не е подписан. Тогава натисни „Още информация“ и „Изпълни въпреки това“.
@@ -121,7 +121,7 @@ The file has no marker. Without the password the payload is indistinguishable fr
 
 ### Download
 
-The ready files are on [Releases](https://github.com/smouky577/MediaStego/releases). Both files in one release have the same version.
+The ready files are on [Releases](https://github.com/smouky577/mediastego/releases). Both files in one release have the same version.
 
 - **Phone:** download `MediaStego-<version>.apk` and open it on the phone. Android will ask for permission to install apps from outside the store.
 - **Windows:** download `MediaStego-<version>.exe` and double-click it. No Python needed. Windows may show a warning because the file is not signed. Click More info, then Run anyway.
