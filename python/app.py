@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import io
+import sys
 import threading
 import time
 import tkinter as tk
@@ -37,6 +38,23 @@ LINE = "#3A4030"
 CLAY = "#D46A58"
 WHDR_DONE = 0x00000001
 WAVE_MAPPER = 0xFFFFFFFF
+SCALE = 1.0
+
+
+def enable_dpi_awareness() -> None:
+    """Draw at the monitor's real resolution instead of letting Windows stretch a blurry bitmap."""
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def px(value: float) -> int:
+    """Pixel sizes were picked at 100%; grow them with the Windows display scale."""
+    return round(value * SCALE)
 
 
 class WAVEFORMATEX(ctypes.Structure):
@@ -207,14 +225,14 @@ def show_about(root: tk.Misc) -> None:
     window.configure(bg=BG)
     window.resizable(False, False)
     window.transient(root)
-    frame = tk.Frame(window, bg=BG, padx=18, pady=16)
+    frame = tk.Frame(window, bg=BG, padx=px(18), pady=px(16))
     frame.pack(fill="both", expand=True)
     tk.Label(frame, text="About", bg=BG, fg=TEXT, font=("Segoe UI", 16, "bold"), anchor="w").pack(fill="x")
     tk.Label(
-        frame, text=ABOUT_EN, bg=BG, fg=TEXT, font=("Segoe UI", 11), wraplength=640, justify="left", anchor="w"
+        frame, text=ABOUT_EN, bg=BG, fg=TEXT, font=("Segoe UI", 11), wraplength=px(640), justify="left", anchor="w"
     ).pack(fill="x", pady=(16, 8))
     tk.Label(
-        frame, text=ABOUT_BG, bg=BG, fg=TEXT, font=("Segoe UI", 11), wraplength=640, justify="left", anchor="w"
+        frame, text=ABOUT_BG, bg=BG, fg=TEXT, font=("Segoe UI", 11), wraplength=px(640), justify="left", anchor="w"
     ).pack(fill="x")
     tk.Frame(frame, bg=LINE, height=1).pack(fill="x", pady=14)
     tk.Label(frame, text="Revolut", bg=BG, fg=TEXT, font=("Segoe UI", 12, "bold"), anchor="w").pack(fill="x")
@@ -240,7 +258,7 @@ def show_about(root: tk.Misc) -> None:
         link(address)
     note.pack(fill="x", pady=(14, 0))
     window.update_idletasks()
-    width, height = 700, window.winfo_reqheight()
+    width, height = px(700), window.winfo_reqheight()
     parent_x = root.winfo_rootx() + max(0, (root.winfo_width() - width) // 2)
     parent_y = root.winfo_rooty() + max(0, (root.winfo_height() - height) // 2)
     window.geometry(f"{width}x{height}+{parent_x}+{parent_y}")
@@ -254,6 +272,9 @@ def dark_caption(window: tk.Misc) -> None:
         hwnd = ctypes.windll.user32.GetAncestor(window.winfo_id(), 2)
         value = ctypes.c_int(1)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
+        # Repaint the frame now, otherwise the caption turns dark only after a delay.
+        # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+        ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
     except Exception:
         return
 
@@ -275,7 +296,7 @@ def apply_theme(root: tk.Tk) -> None:
     )
     style.configure("TFrame", background=BG)
     style.configure("TLabel", background=BG, foreground=TEXT)
-    style.configure("TButton", background=RAISED, foreground=TEXT, borderwidth=0, padding=(10, 7), focuscolor=ACCENT)
+    style.configure("TButton", background=RAISED, foreground=TEXT, borderwidth=0, padding=(px(10), px(7)), focuscolor=ACCENT)
     style.map(
         "TButton",
         background=[("pressed", ACCENT), ("active", "#3a3324"), ("disabled", "#1a1c16")],
@@ -290,7 +311,7 @@ def apply_theme(root: tk.Tk) -> None:
     )
     style.configure("TEntry", fieldbackground=FIELD, foreground=TEXT, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
     style.configure("TNotebook", background=BG, borderwidth=0, bordercolor=BG, lightcolor=BG, darkcolor=BG)
-    style.configure("TNotebook.Tab", background=RAISED, foreground=MUTED, padding=(16, 8), borderwidth=0)
+    style.configure("TNotebook.Tab", background=RAISED, foreground=MUTED, padding=(px(16), px(8)), borderwidth=0)
     style.map(
         "TNotebook.Tab",
         background=[("selected", BG), ("active", FIELD)],
@@ -366,10 +387,19 @@ def save_beside(source: Path, data: bytes) -> Path:
 
 class MediaWindow:
     def __init__(self) -> None:
+        global SCALE
+        enable_dpi_awareness()
         self.root = tk.Tk()
+        self.root.attributes("-alpha", 0.0)  # stay invisible until the dark caption is painted
+        SCALE = max(1.0, self.root.winfo_fpixels("1i") / 96)
         self.root.title("MediaStego")
-        self.root.geometry("640x740")
-        self.root.minsize(520, 640)
+        if getattr(sys, "frozen", False):
+            try:
+                self.root.iconbitmap(default=sys.executable)
+            except tk.TclError:
+                pass
+        self.root.geometry(f"{px(640)}x{px(740)}")
+        self.root.minsize(px(520), px(640))
         apply_theme(self.root)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.busy = False
@@ -385,13 +415,13 @@ class MediaWindow:
         self.record_started = 0.0
         self.recorder = MicRecorder()
 
-        outer = ttk.Frame(self.root, padding=16)
+        outer = ttk.Frame(self.root, padding=px(16))
         outer.pack(fill="both", expand=True)
         outer.rowconfigure(2, weight=1)
         outer.columnconfigure(0, weight=1)
 
         header = tk.Frame(outer, bg=BG)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        header.grid(row=0, column=0, sticky="ew", pady=(0, px(10)))
         title_box = tk.Frame(header, bg=BG)
         title_box.pack(side="left", anchor="w")
         tk.Label(title_box, text="MediaStego", bg=BG, fg=ACCENT, font=("Segoe UI", 18, "bold")).pack(side="left")
@@ -408,9 +438,9 @@ class MediaWindow:
         credit.pack(side="right")
         credit.bind("<Button-1>", lambda _event: show_about(self.root))
         self.flag = tk.Canvas(
-            mark, width=28, height=18, highlightthickness=0, bd=0, cursor="hand2", bg=BG,
+            mark, width=px(28), height=px(18), highlightthickness=0, bd=0, cursor="hand2", bg=BG,
         )
-        self.flag.pack(side="left", padx=(0, 8))
+        self.flag.pack(side="left", padx=(0, px(8)))
         self.flag.bind("<Button-1>", lambda _event: self.toggle_language())
         self.draw_flag()
 
@@ -437,6 +467,7 @@ class MediaWindow:
         self.apply_language()
         self.show_hide()
         dark_caption(self.root)
+        self.root.after(200, lambda: self.root.attributes("-alpha", 1.0))
 
     def _tab(
         self,
@@ -463,7 +494,7 @@ class MediaWindow:
             anchor="center",
             justify="center",
             cursor="hand2",
-            pady=10,
+            pady=px(10),
         )
         label.pack(fill="both", expand=True)
         box.bind("<Button-1>", lambda _event: command())
@@ -711,6 +742,7 @@ class MediaWindow:
             canvas.create_rectangle(0, 0, width, height / 3, fill="#ffffff", width=0)
             canvas.create_rectangle(0, height / 3, width, height * 2 / 3, fill="#00966E", width=0)
             canvas.create_rectangle(0, height * 2 / 3, width, height, fill="#D62612", width=0)
+            canvas.scale("all", 0, 0, SCALE, SCALE)
             return
         canvas.create_rectangle(0, 0, width, height, fill="#012169", width=0)
         canvas.create_line(0, 0, width, height, fill="#ffffff", width=5)
@@ -721,6 +753,9 @@ class MediaWindow:
         canvas.create_rectangle(0, height / 2 - 2.5, width, height / 2 + 2.5, fill="#ffffff", width=0)
         canvas.create_rectangle(width / 2 - 1.6, 0, width / 2 + 1.6, height, fill="#C8102E", width=0)
         canvas.create_rectangle(0, height / 2 - 1.2, width, height / 2 + 1.2, fill="#C8102E", width=0)
+        canvas.scale("all", 0, 0, SCALE, SCALE)
+        for item in canvas.find_type("line"):
+            canvas.itemconfigure(item, width=float(canvas.itemcget(item, "width")) * SCALE)
 
     def apply_language(self) -> None:
         self.draw_flag()
