@@ -361,8 +361,8 @@ private fun ExtractPane(
         })
     }
     ui.pendingName?.let { name ->
-        Message("${if (english) "File" else "Файл"} · ${formatBytes(ui.pendingSize.toLong())}", error = false)
-        Note(if (english) "This is not text. Save it as a file." else "Съдържанието не е текст. Запиши го като файл.")
+        Message("${if (english) "File" else "Файл"}: $name · ${formatBytes(ui.pendingSize.toLong())}", error = false)
+        Note(if (english) "A hidden file was found. Save it." else "Намерен е скрит файл. Запиши го.")
         AmberButton(if (english) "Save $name" else "Запиши $name", onClick = { onSave(name) })
     }
     ui.savedUri?.let { uri ->

@@ -36,6 +36,25 @@ class CompatTest {
     fun junkChunkMatchesPython() = roundTrip("junk")
 
     @Test
+    fun packedFileMatchesPython() {
+        val data = ByteArray(258) { if (it < 256) it.toByte() else if (it == 256) 0xFF.toByte() else 0xFE.toByte() }
+        val python = file("payload_stereo.bin").readBytes()
+        assertTrue(StegoCore.packFile("снимка 1.png", data).contentEquals(python))
+        val unpacked = StegoCore.unpack(python) as StegoCore.Payload.File
+        assertEquals("снимка 1.png", unpacked.name)
+        assertTrue(unpacked.bytes.contentEquals(data))
+        val note = StegoCore.unpack(StegoCore.packFile("бележка.txt", "здравей".encodeToByteArray()))
+        assertTrue(note is StegoCore.Payload.File)
+        assertEquals("Текст", (StegoCore.unpack("Текст".encodeToByteArray()) as StegoCore.Payload.Text).value)
+        val legacy = StegoCore.unpack(byteArrayOf(0x4D, 0x5A, 0x90.toByte(), 0, 0xFF.toByte())) as StegoCore.Payload.File
+        assertEquals("extracted.bin", legacy.name)
+        assertEquals("evil.exe", StegoCore.safeName("..\\..\\Windows\\evil.exe"))
+        assertEquals("extracted.bin", StegoCore.safeName(".."))
+        assertEquals("xyz.txt", StegoCore.safeName("x\u0000y:z?.txt"))
+        assertEquals("я".repeat(127), StegoCore.safeName("я".repeat(200) + ".txt"))
+    }
+
+    @Test
     fun wrongPassword() {
         val wav = WavPcm.read(file("from_python_mono.wav").readBytes())
         val error = runCatching { AudioStego.extract(wav, Vectors.WRONG_PASSWORD) }.exceptionOrNull()

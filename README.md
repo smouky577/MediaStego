@@ -28,7 +28,7 @@ Viber, WhatsApp и Telegram **компресират** гласовите съо
 
 **Скрий** избира WAV или PNG, после една от трите кутии **Текст**, **Файл** или **Глас**, и парола. Резултатът се записва като нов файл. Оригиналът не се презаписва. Гласът е кратък WAV от микрофона.
 
-**Извлечи** избира готовия файл и паролата. Текстът се показва в прозореца. Ако вътре е файл или глас, записва го до оригинала.
+**Извлечи** избира готовия файл и паролата. Текстът се показва в прозореца. Ако вътре е файл или глас, записва го до оригинала със същото име, с което е скрит.
 
 ## Python (Windows)
 
@@ -48,7 +48,7 @@ python -m venv .venv
 .\.venv\Scripts\python -X utf8 python\hide_png.py embed cover.png secret.png "моя парола" -f бележка.pdf
 ```
 
-Извличане. Ако байтовете са валиден UTF-8, текстът се печати. Иначе се записва файл (`extracted.bin`, освен ако не подадеш `-o`):
+Извличане. Скрит текст се печати. Скрит файл се записва с оригиналното си име, освен ако не подадеш `-o`:
 
 ```powershell
 .\.venv\Scripts\python -X utf8 python\hide.py extract secret.wav "моя парола"
@@ -80,7 +80,7 @@ python -m venv .venv
 
 Екран **Скрий**: WAV или PNG (по съдържание, не само по разширение), текст или файл или кратък глас (OGG/OPUS, 16 kbps, от Android 10 нагоре), парола, запис, после **Сподели**.
 
-Екран **Извлечи**: WAV или PNG, парола. Текстът се показва; ако данните не са UTF-8, се записват като файл (`.ogg`, ако е записът от приложението).
+Екран **Извлечи**: WAV или PNG, парола. Текстът се показва. Скритият файл се предлага за запис с оригиналното си име.
 
 Работата с файла е през Storage Access Framework. Четенето, PBKDF2 и битовете вървят във фонов поток, с прогрес. Гласът се записва с `MediaRecorder` и се крие като файл, не като „гласово съобщение“. PNG пикселите идват от `Bitmap` ARGB_8888 без premultiplied alpha; пишат се само R, G и B.
 
@@ -113,6 +113,12 @@ python -m venv .venv
 - Битовeте на `body` (MSB first) отиват в LSB от индекс 160 нагоре. Позициите са частичен Fisher-Yates върху пул `M = N - 160`. Случайните числа са `uint32` big-endian от `AES-256-CTR(pkey, IV = 16 нулеви байта)`.
 - Ако `body` не се побира, операцията спира с грешка. Няма magic bytes.
 
+Какво има вътре в шифъра (plaintext):
+
+- Текст: самият текст в UTF-8.
+- Файл: `00 4D 53 46` (`\0MSF`) + `uint16` big-endian дължина на името + името в UTF-8 + байтовете на файла. Името е само име, без папки.
+- По-старите версии пазеха файла без име. Такъв файл пак се извлича: ако не е UTF-8, името се гадае по съдържанието (`extracted.png`, `extracted.bin` и т.н.).
+
 ## English
 
 MediaStego hides and extracts **encrypted** text or a file in the least significant bit (LSB) of a 16-bit PCM WAV or an 8-bit RGB PNG. The Python tools and the Android app use the same format.
@@ -143,7 +149,7 @@ Run `MediaStego-<version>.exe` from Releases. If you have the code and Python, y
 
 **Hide** picks a WAV or PNG, then one of the three boxes **Text**, **File**, or **Voice**, and a password. The result is saved as a new file. The original is not overwritten. Voice is a short WAV from the microphone.
 
-**Extract** picks that file and the password. Text appears in the window. A file or a voice recording is saved next to the original.
+**Extract** picks that file and the password. Text appears in the window. A file or a voice recording is saved next to the original, with the same name it was hidden with.
 
 ### Python (Windows)
 
@@ -163,7 +169,7 @@ Hide text or a file:
 .\.venv\Scripts\python -X utf8 python\hide_png.py embed cover.png secret.png "my password" -f note.pdf
 ```
 
-Extract. If the bytes are valid UTF-8, the text is printed. Otherwise it is written to a file (`extracted.bin`, unless you pass `-o`):
+Extract. Hidden text is printed. A hidden file is saved with its original name, unless you pass `-o`:
 
 ```powershell
 .\.venv\Scripts\python -X utf8 python\hide.py extract secret.wav "my password"
@@ -195,7 +201,7 @@ Open the `android/` folder. If `gradle.properties` points at another JDK, change
 
 **Скрий**: a WAV or PNG (detected by content, not only by extension), text or a file or a short voice note (OGG/OPUS, 16 kbps, Android 10 and newer), a password, save, then **Сподели**.
 
-**Извлечи**: a WAV or PNG and the password. Text is shown. If the data is not UTF-8, it is saved as a file (`.ogg` when it is a recording made by the app).
+**Извлечи**: a WAV or PNG and the password. Text is shown. A hidden file is offered for saving with its original name.
 
 Files go through the Storage Access Framework. Reading, PBKDF2, and the bits run on a background thread, with progress. Voice is recorded with `MediaRecorder` and hidden as a file, not as a voice message. PNG pixels come from a `Bitmap` in ARGB_8888 with no premultiplied alpha. Only R, G, and B are written.
 
@@ -227,3 +233,9 @@ Key and encryption:
 - A 160-bit header in the LSB of `s[0..159]`, MSB first: `salt(16)` plus a big-endian `uint32` length of `body`.
 - The bits of `body` (MSB first) go into the LSB from index 160 upward. Positions are a partial Fisher-Yates shuffle over the pool `M = N - 160`. The random numbers are big-endian `uint32` values from `AES-256-CTR(pkey, IV = 16 zero bytes)`.
 - If `body` does not fit, the operation stops with an error. There are no magic bytes.
+
+What is inside the encryption (plaintext):
+
+- Text: the text itself as UTF-8.
+- File: `00 4D 53 46` (`\0MSF`) + a big-endian `uint16` name length + the name as UTF-8 + the file bytes. The name is only a name, with no folders.
+- Older versions stored a file without a name. Such a file still extracts: if it is not UTF-8, the name is guessed from the content (`extracted.png`, `extracted.bin`, and so on).

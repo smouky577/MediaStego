@@ -67,6 +67,7 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
     private val recorder = VoiceRecorder(app)
     private var coverBytes: ByteArray? = null
     private var fileBytes: ByteArray? = null
+    private var filePickedName: String = "extracted.bin"
     private var voiceBytes: ByteArray? = null
     private var stegoBytes: ByteArray? = null
     private var pendingBytes: ByteArray? = null
@@ -126,6 +127,7 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
                 val name = displayName(uri)
                 val bytes = readUri(uri)
                 fileBytes = bytes
+                filePickedName = name
                 _hide.update { it.copy(fileName = "$name · ${formatBytes(bytes.size.toLong())}", error = null, mode = PayloadMode.FILE) }
             } catch (e: Exception) {
                 fileBytes = null
@@ -213,11 +215,11 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 state.text.encodeToByteArray()
             }
-            PayloadMode.FILE -> fileBytes ?: run {
+            PayloadMode.FILE -> fileBytes?.let { StegoCore.packFile(filePickedName, it) } ?: run {
                 showHideError("Избери файл")
                 return
             }
-            PayloadMode.VOICE -> voiceBytes ?: run {
+            PayloadMode.VOICE -> voiceBytes?.let { StegoCore.packFile("voice.ogg", it) } ?: run {
                 showHideError("Няма записан глас")
                 return
             }
@@ -299,8 +301,10 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
                     val data = extractCover(bytes, state.password) { message, fraction ->
                         _extract.update { it.copy(progress = message, progressValue = fraction) }
                     }
-                    val text = StegoCore.decodeUtf8OrNull(data)
-                    if (text != null) ExtractOutcome.Text(text) else ExtractOutcome.File(data, suggestedFileName(data))
+                    when (val payload = StegoCore.unpack(data)) {
+                        is StegoCore.Payload.Text -> ExtractOutcome.Text(payload.value)
+                        is StegoCore.Payload.File -> ExtractOutcome.File(payload.bytes, payload.name)
+                    }
                 }
                 when (outcome) {
                     is ExtractOutcome.Text -> {
@@ -426,18 +430,6 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
             )
         } catch (_: SecurityException) {
         }
-    }
-
-    private fun suggestedFileName(data: ByteArray): String {
-        if (data.size >= 4 && data[0] == 'O'.code.toByte() && data[1] == 'g'.code.toByte() &&
-            data[2] == 'g'.code.toByte() && data[3] == 'S'.code.toByte()
-        ) {
-            return "extracted.ogg"
-        }
-        if (data.size >= 4 && data[0] == '%'.code.toByte() && data[1] == 'P'.code.toByte()) return "extracted.pdf"
-        if (data.size >= 8 && data[0] == 0x89.toByte() && data[1] == 'P'.code.toByte()) return "extracted.png"
-        if (data.size >= 3 && data[0] == 0xFF.toByte() && data[1] == 0xD8.toByte()) return "extracted.jpg"
-        return "extracted.bin"
     }
 
     private fun friendly(error: Throwable): String {

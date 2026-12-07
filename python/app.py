@@ -18,7 +18,7 @@ from hide import extract as extract_wav
 from hide_png import JPEG_MESSAGE
 from hide_png import embed as embed_png
 from hide_png import extract as extract_png
-from stego_core import StegoError
+from stego_core import StegoError, pack_file, unpack_payload
 
 ABOUT_EN = "Donate to Dr. Baysinger. He promises to spend it on hookers and beer."
 ABOUT_BG = "Дарете на Dr. Baysinger. Той обещава да ги изхарчи за курви и бело."
@@ -357,29 +357,20 @@ def extract_file(path: Path, password: str) -> tuple[str | None, Path | None]:
         data = extract_png(str(path), password)
     else:
         data = extract_wav(str(path), password)
-    try:
-        return data.decode("utf-8"), None
-    except UnicodeDecodeError:
-        return None, save_beside(path, data)
+    text, name, payload = unpack_payload(data)
+    if text is not None:
+        return text, None
+    assert name is not None
+    return None, save_beside(path, name, payload)
 
 
-def save_beside(source: Path, data: bytes) -> Path:
-    if data.startswith(b"OggS"):
-        ext = ".ogg"
-    elif data.startswith(b"%PDF"):
-        ext = ".pdf"
-    elif data.startswith(PNG_MAGIC):
-        ext = ".png"
-    elif data.startswith(b"\xff\xd8"):
-        ext = ".jpg"
-    elif data.startswith(b"RIFF") and data[8:12] == b"WAVE":
-        ext = ".wav"
-    else:
-        ext = ".bin"
-    target = source.with_name(source.stem + "-извлечено" + ext)
+def save_beside(source: Path, name: str, data: bytes) -> Path:
+    """Записва до носителя с оригиналното име. Нищо не се презаписва."""
+    target = source.with_name(name)
+    stem, ext = target.stem, target.suffix
     number = 2
     while target.exists():
-        target = source.with_name(f"{source.stem}-извлечено-{number}{ext}")
+        target = source.with_name(f"{stem}-{number}{ext}")
         number += 1
     target.write_bytes(data)
     return target
@@ -898,7 +889,7 @@ class MediaWindow:
                 self.hide_idle = False
                 self.write(self.hide_result, self.tx("Няма записан глас.", "No voice recorded."))
                 return
-            data = self.voice_bytes
+            data = pack_file("voice.wav", self.voice_bytes)
         try:
             kind = carrier_kind(self.cover)
         except StegoError as exc:
@@ -935,8 +926,11 @@ class MediaWindow:
 
     def work_hide(self, cover: Path, out: Path, data: bytes | None, payload_path: Path | None, password: str) -> None:
         try:
-            payload = payload_path.read_bytes() if payload_path is not None else data
-            assert payload is not None
+            if payload_path is not None:
+                payload = pack_file(payload_path.name, payload_path.read_bytes())
+            else:
+                assert data is not None
+                payload = data
             hide_file(cover, out, payload, password)
         except StegoError as exc:
             message = shown(self.english, str(exc))
@@ -979,7 +973,7 @@ class MediaWindow:
         except OSError as exc:
             message = self.tx(f"Файлът не може да се прочете: {exc.strerror or exc}", f"The file cannot be read: {exc.strerror or exc}")
         else:
-            message = text if text is not None else self.tx(f"Това не е текст. Записах го тук:\n{saved}", f"This is not text. Saved here:\n{saved}")
+            message = text if text is not None else self.tx(f"Извлечен файл. Записах го тук:\n{saved}", f"Extracted a file. Saved here:\n{saved}")
         self.root.after(0, lambda message=message: self.finish_extract(message))
 
     def finish_extract(self, text: str) -> None:

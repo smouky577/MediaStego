@@ -112,6 +112,61 @@ object StegoCore {
         }
     }
 
+    /** Вътре в шифъра; отвън не се вижда. Същото като FILE_TAG в stego_core.py. */
+    private val FILE_TAG = byteArrayOf(0, 'M'.code.toByte(), 'S'.code.toByte(), 'F'.code.toByte())
+    private const val NAME_MAX = 255
+    private const val BAD_NAME_CHARS = "<>:\"|?*\u007f"
+
+    sealed interface Payload {
+        class Text(val value: String) : Payload
+        class File(val name: String, val bytes: ByteArray) : Payload
+    }
+
+    /** Само името, без папки и управляващи знаци. */
+    fun safeName(name: String): String {
+        val base = name.replace('\\', '/').substringAfterLast('/')
+        val kept = StringBuilder()
+        base.codePoints().forEach { cp ->
+            if (cp >= ' '.code && BAD_NAME_CHARS.indexOf(cp.toChar()) < 0) kept.appendCodePoint(cp)
+        }
+        var out = kept.toString().trim(' ', '.')
+        while (out.encodeToByteArray().size > NAME_MAX) {
+            out = out.substring(0, out.offsetByCodePoints(out.length, -1))
+        }
+        return out.ifEmpty { "extracted.bin" }
+    }
+
+    fun packFile(name: String, data: ByteArray): ByteArray {
+        val raw = safeName(name).encodeToByteArray()
+        return FILE_TAG + byteArrayOf((raw.size shr 8).toByte(), raw.size.toByte()) + raw + data
+    }
+
+    fun guessName(data: ByteArray): String {
+        fun starts(vararg b: Int) = data.size >= b.size && b.indices.all { data[it] == b[it].toByte() }
+        return when {
+            starts('O'.code, 'g'.code, 'g'.code, 'S'.code) -> "extracted.ogg"
+            starts('%'.code, 'P'.code, 'D'.code, 'F'.code) -> "extracted.pdf"
+            starts(0x89, 'P'.code, 'N'.code, 'G'.code) -> "extracted.png"
+            starts(0xFF, 0xD8) -> "extracted.jpg"
+            starts('R'.code, 'I'.code, 'F'.code, 'F'.code) && data.size >= 12 &&
+                String(data, 8, 4, Charsets.ISO_8859_1) == "WAVE" -> "extracted.wav"
+            else -> "extracted.bin"
+        }
+    }
+
+    /** Файлове от по-стари версии нямат име: ако не са UTF-8, името се гадае. */
+    fun unpack(data: ByteArray): Payload {
+        if (data.size >= 6 && FILE_TAG.indices.all { data[it] == FILE_TAG[it] }) {
+            val size = ((data[4].toInt() and 0xFF) shl 8) or (data[5].toInt() and 0xFF)
+            if (6 + size <= data.size) {
+                val name = decodeUtf8OrNull(data.copyOfRange(6, 6 + size)) ?: ""
+                return Payload.File(safeName(name), data.copyOfRange(6 + size, data.size))
+            }
+        }
+        decodeUtf8OrNull(data)?.let { return Payload.Text(it) }
+        return Payload.File(guessName(data), data)
+    }
+
     fun decodeUtf8OrNull(data: ByteArray): String? {
         return try {
             Charsets.UTF_8.newDecoder()

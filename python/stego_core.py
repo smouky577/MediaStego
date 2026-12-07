@@ -135,6 +135,58 @@ def extract_carrier(samples: np.ndarray, password: str) -> bytes:
         raise StegoError("Грешна парола или няма съобщение") from exc
 
 
+FILE_TAG = b"\x00MSF"  # вътре в шифъра; отвън не се вижда
+NAME_MAX = 255
+
+
+def safe_name(name: str) -> str:
+    """Само името, без папки и управляващи знаци."""
+    name = name.replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(ch for ch in name if ch >= " " and ch not in '<>:"|?*\x7f')
+    name = name.strip(" .")
+    while len(name.encode("utf-8")) > NAME_MAX:
+        name = name[:-1]
+    return name or "extracted.bin"
+
+
+def pack_file(name: str, data: bytes) -> bytes:
+    raw = safe_name(name).encode("utf-8")
+    return FILE_TAG + struct.pack(">H", len(raw)) + raw + data
+
+
+def guess_name(data: bytes) -> str:
+    if data.startswith(b"OggS"):
+        return "extracted.ogg"
+    if data.startswith(b"%PDF"):
+        return "extracted.pdf"
+    if data.startswith(b"\x89PNG"):
+        return "extracted.png"
+    if data.startswith(b"\xff\xd8"):
+        return "extracted.jpg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        return "extracted.wav"
+    return "extracted.bin"
+
+
+def unpack_payload(data: bytes) -> tuple[str | None, str | None, bytes]:
+    """Връща (текст, None, b"") или (None, име, байтове).
+
+    Файлове от по-стари версии нямат име: ако не са UTF-8, името се гадае.
+    """
+    if data.startswith(FILE_TAG) and len(data) >= 6:
+        size = struct.unpack(">H", data[4:6])[0]
+        if 6 + size <= len(data):
+            try:
+                name = data[6 : 6 + size].decode("utf-8")
+            except UnicodeDecodeError:
+                name = ""
+            return None, safe_name(name), data[6 + size :]
+    try:
+        return data.decode("utf-8"), None, b""
+    except UnicodeDecodeError:
+        return None, guess_name(data), data
+
+
 def cli_main(embed_fn, extract_fn, prog: str, description: str, argv: list[str] | None = None) -> None:
     stdio_utf8()
     parser = argparse.ArgumentParser(prog=prog, description=description)
@@ -151,7 +203,7 @@ def cli_main(embed_fn, extract_fn, prog: str, description: str, argv: list[str] 
     extract_p = sub.add_parser("extract")
     extract_p.add_argument("stego")
     extract_p.add_argument("password")
-    extract_p.add_argument("-o", "--out", default="extracted.bin")
+    extract_p.add_argument("-o", "--out", help="къде да се запише файлът (по подразбиране: оригиналното име)")
 
     args = parser.parse_args(argv)
     try:
@@ -160,17 +212,18 @@ def cli_main(embed_fn, extract_fn, prog: str, description: str, argv: list[str] 
                 data = args.text.encode("utf-8")
             else:
                 with open(args.file, "rb") as handle:
-                    data = handle.read()
+                    data = pack_file(os.path.basename(args.file), handle.read())
             embed_fn(args.cover, args.out, data, args.password)
             print("Готово:", args.out)
             return
-        data = extract_fn(args.stego, args.password)
-        try:
-            print(data.decode("utf-8"))
-        except UnicodeDecodeError:
-            with open(args.out, "wb") as handle:
-                handle.write(data)
-            print("Записано в", args.out)
+        text, name, data = unpack_payload(extract_fn(args.stego, args.password))
+        if text is not None:
+            print(text)
+            return
+        out = args.out or name
+        with open(out, "xb" if args.out is None else "wb") as handle:
+            handle.write(data)
+        print("Записано в", out)
     except StegoError as exc:
         print(exc, file=sys.stderr)
         sys.exit(1)

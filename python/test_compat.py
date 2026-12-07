@@ -32,6 +32,7 @@ from hide import (  # noqa: E402
     read_wav,
     write_wav,
 )
+from stego_core import pack_file, safe_name, unpack_payload  # noqa: E402
 from hide_png import JPEG_MESSAGE, PNG_MESSAGE, embed as embed_png, extract as extract_png, load_rgb
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,8 @@ TEXT = "Скрито съобщение ✓ AudioStego"
 TOO_BIG = "Твърде голямо: нужни 408 бита, налични 400"
 BAD_PASSWORD = "Грешна парола или няма съобщение"
 NOT_PCM = "Нужен е 16-bit PCM WAV"
+FILE_NAME = "снимка 1.png"
+FILE_BYTES = bytes(range(256)) + b"\xff\xfe"
 
 
 def _stdio_utf8() -> None:
@@ -188,12 +191,41 @@ def case_png() -> None:
     write_rgb(TESTDATA / "from_python_png.rgb", stego_pixels.reshape(image.shape))
 
 
+def check_payload_names() -> None:
+    if unpack_payload(pack_file(FILE_NAME, FILE_BYTES)) != (None, FILE_NAME, FILE_BYTES):
+        raise SystemExit("файл: името или байтовете не се върнаха")
+    # текстовият файл остава файл, не се показва като текст
+    note = "здравей".encode("utf-8")
+    if unpack_payload(pack_file("бележка.txt", note)) != (None, "бележка.txt", note):
+        raise SystemExit("файл: текстов файл се показа като текст")
+    if unpack_payload(pack_file("празен", b"")) != (None, "празен", b""):
+        raise SystemExit("файл: празен файл")
+    if unpack_payload("Текст".encode("utf-8")) != ("Текст", None, b""):
+        raise SystemExit("текст: не се върна текст")
+    # стари файлове без име
+    if unpack_payload(b"MZ\x90\x00\xff") != (None, "extracted.bin", b"MZ\x90\x00\xff"):
+        raise SystemExit("стар файл: грешно име")
+    if unpack_payload(b"\x89PNG\r\n\x1a\n\xff")[1] != "extracted.png":
+        raise SystemExit("стар PNG: грешно име")
+    for raw, want in [
+        ("..\\..\\Windows\\evil.exe", "evil.exe"),
+        ("a/b/c.txt", "c.txt"),
+        ("..", "extracted.bin"),
+        ("", "extracted.bin"),
+        ("x\x00y:z?.txt", "xyz.txt"),
+        ("я" * 200 + ".txt", "я" * 127),
+    ]:
+        if safe_name(raw) != want:
+            raise SystemExit(f"safe_name({raw!r}) = {safe_name(raw)!r}, очаквах {want!r}")
+
+
 def prepare() -> None:
+    check_payload_names()
     if TESTDATA.exists():
         shutil.rmtree(TESTDATA)
     TESTDATA.mkdir()
     case("mono", samples(80_000, 1), 16_000, 1, TEXT.encode("utf-8"))
-    case("stereo", samples(30_000, 2), 44_100, 2, bytes(range(256)) + b"\xff\xfe")
+    case("stereo", samples(30_000, 2), 44_100, 2, pack_file(FILE_NAME, FILE_BYTES))
     case("tight", samples(560, 3), 8_000, 1, bytes([0xA5]) * 22)
     case("junk", samples(4_000, 4), 22_050, 1, "Чънк".encode("utf-8"), junk=True)
     write_8bit(TESTDATA / "cover_8bit.wav")
