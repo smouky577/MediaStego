@@ -119,6 +119,14 @@ python -m venv .venv
 - Файл: `00 4D 53 46` (`\0MSF`) + `uint16` big-endian дължина на името + името в UTF-8 + байтовете на файла. Името е само име, без папки.
 - По-старите версии пазеха файла без име. Такъв файл пак се извлича: ако не е UTF-8, името се гадае по съдържанието (`extracted.png`, `extracted.bin` и т.н.).
 
+## Файлове, скрити с версия преди 1.0.4
+
+Версиите преди 1.0.4 не пазеха името на скрития файл. Такъв файл пак се извлича цял и без грешка, но името му се гадае по съдържанието. Програмата познава само няколко типа: `.png`, `.jpg`, `.pdf`, `.ogg` и `.wav`. Всичко друго излиза като `extracted.bin`.
+
+Затова след извличане смени разширението ръчно на това, което е било скрито. Например, ако си скрил програма `.exe`, преименувай `extracted.bin` на `extracted.exe`. Ако е бил архив, на `extracted.zip`, и т.н. Съдържанието е същото, просто Windows и телефонът разпознават файла по разширението.
+
+Файловете, скрити с 1.0.4 и по-нова версия, се връщат директно с оригиналното си име.
+
 ## English
 
 MediaStego hides and extracts **encrypted** text or a file in the least significant bit (LSB) of a 16-bit PCM WAV or an 8-bit RGB PNG. The Python tools and the Android app use the same format.
@@ -239,3 +247,11 @@ What is inside the encryption (plaintext):
 - Text: the text itself as UTF-8.
 - File: `00 4D 53 46` (`\0MSF`) + a big-endian `uint16` name length + the name as UTF-8 + the file bytes. The name is only a name, with no folders.
 - Older versions stored a file without a name. Such a file still extracts: if it is not UTF-8, the name is guessed from the content (`extracted.png`, `extracted.bin`, and so on).
+
+### Files hidden with a version before 1.0.4
+
+Versions before 1.0.4 did not keep the name of a hidden file. Such a file still extracts whole and without errors, but its name is guessed from the content. The program knows only a few types: `.png`, `.jpg`, `.pdf`, `.ogg`, and `.wav`. Everything else comes out as `extracted.bin`.
+
+So after extracting, change the extension by hand to what was hidden. For example, if you hid an `.exe` program, rename `extracted.bin` to `extracted.exe`. If it was an archive, to `extracted.zip`, and so on. The content is the same. Windows and the phone just recognize a file by its extension.
+
+Files hidden with 1.0.4 or newer come back directly with their original name.
