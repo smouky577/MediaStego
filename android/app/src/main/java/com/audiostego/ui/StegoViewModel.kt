@@ -385,7 +385,7 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
     ): ByteArray {
         return if (carrier == "PNG") {
             val image = ImageCodec.decode(cover)
-            val samples = StegoCore.embed(image.samples, payload, password, progress = progress)
+            val samples = StegoCore.embed(image.samples, payload, password, progress = progress, inPlace = true)
             ImageCodec.encode(RgbImage(image.width, image.height, samples))
         } else {
             val wav = WavPcm.read(cover)

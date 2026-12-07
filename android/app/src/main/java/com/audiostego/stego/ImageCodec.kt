@@ -18,11 +18,8 @@ object ImageCodec {
 
     const val TOO_LARGE_MESSAGE = "Картината е твърде голяма за паметта на телефона. Намали я или ползвай MediaStego на лаптопа"
 
-    /**
-     * При скриване в паметта стоят наведнъж: Bitmap (4 байта на пиксел), ARGB масив (4),
-     * пробите (12), копието им със скритите битове (12). Затова се иска поне 32 байта на пиксел.
-     */
-    private const val BYTES_PER_PIXEL = 32L
+    /** При отваряне в паметта стоят наведнъж Bitmap (4 байта на пиксел) и пробите R,G,B (12). */
+    private const val BYTES_PER_PIXEL = 16L
 
     fun isPng(bytes: ByteArray): Boolean = PngRgb.isPng(bytes)
 
@@ -66,16 +63,20 @@ object ImageCodec {
                 bitmap.isPremultiplied = false
             } catch (_: RuntimeException) {
             }
-            val argb = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(argb, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            val samples = IntArray(argb.size * 3)
+            // ред по ред, за да няма втори масив с размера на цялата картина
+            val width = bitmap.width
+            val row = IntArray(width)
+            val samples = IntArray(width * bitmap.height * 3)
             var o = 0
-            for (pixel in argb) {
-                samples[o++] = (pixel ushr 16) and 0xFF
-                samples[o++] = (pixel ushr 8) and 0xFF
-                samples[o++] = pixel and 0xFF
+            for (y in 0 until bitmap.height) {
+                bitmap.getPixels(row, 0, width, 0, y, width, 1)
+                for (pixel in row) {
+                    samples[o++] = (pixel ushr 16) and 0xFF
+                    samples[o++] = (pixel ushr 8) and 0xFF
+                    samples[o++] = pixel and 0xFF
+                }
             }
-            RgbImage(bitmap.width, bitmap.height, samples)
+            RgbImage(width, bitmap.height, samples)
         } finally {
             bitmap.recycle()
         }
@@ -84,18 +85,21 @@ object ImageCodec {
     private fun encodeBitmap(image: RgbImage): ByteArray {
         val count = image.width * image.height
         if (image.samples.size != count * 3) throw StegoException("PNG е повреден")
-        val argb = IntArray(count)
-        var o = 0
-        for (i in argb.indices) {
-            val r = image.samples[o++] and 0xFF
-            val g = image.samples[o++] and 0xFF
-            val b = image.samples[o++] and 0xFF
-            argb[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-        }
         val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
         return try {
             bitmap.isPremultiplied = false
-            bitmap.setPixels(argb, 0, image.width, 0, 0, image.width, image.height)
+            // ред по ред, за да няма втори масив с размера на цялата картина
+            val row = IntArray(image.width)
+            var o = 0
+            for (y in 0 until image.height) {
+                for (x in row.indices) {
+                    val r = image.samples[o++] and 0xFF
+                    val g = image.samples[o++] and 0xFF
+                    val b = image.samples[o++] and 0xFF
+                    row[x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                }
+                bitmap.setPixels(row, 0, image.width, 0, y, image.width, 1)
+            }
             val stream = ByteArrayOutputStream()
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
                 throw StegoException("PNG не може да се запише")

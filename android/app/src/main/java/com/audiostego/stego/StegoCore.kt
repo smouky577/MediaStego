@@ -36,6 +36,7 @@ object StegoCore {
         salt: ByteArray? = null,
         nonce: ByteArray? = null,
         progress: ((String, Float) -> Unit)? = null,
+        inPlace: Boolean = false,
     ): IntArray {
         if (samples.size < HEADER_BITS) throw StegoException("Носителят е твърде къс")
         val pool = samples.size - HEADER_BITS
@@ -56,7 +57,8 @@ object StegoCore {
 
         val headerBits = bytesToBits(concat(saltBytes, u32be(body.size)))
         val bodyBits = bytesToBits(body)
-        val out = samples.copyOf()
+        // inPlace пести едно копие на картината, когато оригиналът не трябва повече
+        val out = if (inPlace) samples else samples.copyOf()
         for (i in headerBits.indices) out[i] = setLsb(out[i], headerBits[i])
         progress?.invoke("Вграждане…", 0.3f)
         var lastPct = -1
