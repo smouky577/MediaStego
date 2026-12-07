@@ -3,6 +3,7 @@ package com.audiostego.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,7 @@ import com.audiostego.stego.WavPcm
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +116,9 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: StegoException) {
                 coverBytes = null
                 _hide.update { it.copy(coverName = null, coverInfo = null, error = e.message) }
+            } catch (e: OutOfMemoryError) {
+                coverBytes = null
+                _hide.update { it.copy(error = friendly(e)) }
             } catch (e: Exception) {
                 coverBytes = null
                 _hide.update { it.copy(error = e.message ?: "Файлът не може да се прочете") }
@@ -129,6 +134,9 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
                 fileBytes = bytes
                 filePickedName = name
                 _hide.update { it.copy(fileName = "$name · ${formatBytes(bytes.size.toLong())}", error = null, mode = PayloadMode.FILE) }
+            } catch (e: OutOfMemoryError) {
+                fileBytes = null
+                _hide.update { it.copy(error = friendly(e)) }
             } catch (e: Exception) {
                 fileBytes = null
                 _hide.update { it.copy(error = e.message ?: "Файлът не може да се прочете") }
@@ -246,8 +254,10 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             } catch (e: CancellationException) {
+                withContext(NonCancellable + Dispatchers.IO) { discard(uri) }
                 throw e
             } catch (e: Throwable) {
+                withContext(Dispatchers.IO) { discard(uri) }
                 _hide.update { it.copy(busy = false, progress = "", error = friendly(e)) }
             }
         }
@@ -274,6 +284,9 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: StegoException) {
                 stegoBytes = null
                 _extract.update { it.copy(stegoName = null, error = e.message) }
+            } catch (e: OutOfMemoryError) {
+                stegoBytes = null
+                _extract.update { it.copy(error = friendly(e)) }
             } catch (e: Exception) {
                 stegoBytes = null
                 _extract.update { it.copy(error = e.message ?: "Файлът не може да се прочете") }
@@ -340,6 +353,7 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
                 writeUri(uri, bytes)
                 _extract.update { it.copy(savedUri = uri, savedName = name, error = null) }
             } catch (e: Exception) {
+                discard(uri)
                 _extract.update { it.copy(error = e.message ?: "Файлът не може да се запише") }
             }
         }
@@ -418,6 +432,18 @@ class StegoViewModel(app: Application) : AndroidViewModel(app) {
     private fun readUri(uri: Uri): ByteArray {
         return resolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw StegoException("Файлът не може да се прочете")
+    }
+
+    /** Файлът се създава в „Запиши като“ още преди скриването. При грешка не бива да остава празен. */
+    private fun discard(uri: Uri) {
+        try {
+            if (!DocumentsContract.deleteDocument(resolver, uri)) resolver.delete(uri, null, null)
+        } catch (_: Exception) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun writeUri(uri: Uri, bytes: ByteArray) {

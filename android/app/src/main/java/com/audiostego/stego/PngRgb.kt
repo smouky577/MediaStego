@@ -22,6 +22,12 @@ object PngRgb {
         return bytes.size >= SIGNATURE.size && SIGNATURE.indices.all { bytes[it] == SIGNATURE[it] }
     }
 
+    /** Само размерът от IHDR, без да се разкодират пикселите. */
+    fun pixelCount(bytes: ByteArray): Long {
+        val info = header(bytes)
+        return info.width.toLong() * info.height
+    }
+
     fun requireRgb8(bytes: ByteArray) {
         val info = header(bytes)
         if (info.bitDepth != 8 || (info.colorType != 2 && info.colorType != 6)) {

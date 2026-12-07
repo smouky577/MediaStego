@@ -89,6 +89,8 @@ private val phrases = mapOf(
     "Файлът не може да се прочете" to "The file cannot be read",
     "Файлът не може да се запише" to "The file cannot be saved",
     "Няма достатъчно памет за този носител" to "Not enough memory for this carrier",
+    "Картината е твърде голяма за паметта на телефона. Намали я или ползвай MediaStego на лаптопа" to
+        "The picture is too large for the phone's memory. Make it smaller or use MediaStego on the laptop",
     "Грешка" to "Error",
     "Четене на носителя…" to "Reading the carrier…",
     "Ключ от паролата…" to "Key from the password…",
